@@ -1,0 +1,364 @@
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Гиена – Квесты</title>
+    <style>
+        /* ====== CSS ЖИДКОЕ СТЕКЛО ====== */
+        :root {
+            --glass-bg: rgba(20, 0, 40, 0.6);
+            --blur: 20px;
+            --border: rgba(255, 255, 255, 0.15);
+            --neon-green: #7CFF00;
+            --neon-purple: #B200FF;
+            --bg: #0C001A;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            font-family: 'Segoe UI', 'Roboto', sans-serif;
+            color: white;
+            overflow-x: hidden;
+            min-height: 100vh;
+            /* движущиеся пятна */
+            background-image:
+                radial-gradient(circle at 20% 50%, rgba(124, 255, 0, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(178, 0, 255, 0.15) 0%, transparent 50%);
+            background-size: 200% 200%;
+            animation: bgShift 15s ease infinite;
+        }
+
+        @keyframes bgShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Стеклянная карточка */
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--blur));
+            -webkit-backdrop-filter: blur(var(--blur));
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 20px;
+            margin: 16px;
+            box-shadow: 0 0 30px rgba(124, 255, 0, 0.1), 0 0 10px rgba(178, 0, 255, 0.2);
+            animation: glassPop 0.4s ease-out;
+        }
+
+        @keyframes glassPop {
+            0% { opacity: 0; transform: scale(0.9); }
+            80% { transform: scale(1.02); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        /* Кнопки */
+        .btn {
+            background: rgba(124, 255, 0, 0.15);
+            border: 1px solid var(--border);
+            color: var(--neon-green);
+            padding: 14px 28px;
+            border-radius: 16px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-block;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .btn:hover { background: rgba(124, 255, 0, 0.25); transform: scale(1.02); }
+        .btn:active { transform: scale(0.96); background: rgba(124, 255, 0, 0.4); }
+
+        .btn-big {
+            width: 100%;
+            font-size: 20px;
+            padding: 16px;
+            margin-top: 12px;
+        }
+
+        .btn-secondary {
+            background: rgba(178, 0, 255, 0.2);
+            color: var(--neon-purple);
+        }
+
+        /* Заголовки */
+        h1, h2 {
+            color: var(--neon-green);
+            text-shadow: 0 0 15px rgba(124, 255, 0, 0.5);
+        }
+
+        /* Экран: скрытие/показ */
+        .screen { display: none; }
+        .screen.active { display: block; }
+
+        /* Контейнер плашек */
+        .player-tag {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 6px 12px;
+            margin: 4px;
+        }
+
+        input, select {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 10px;
+            color: white;
+            width: 100%;
+            margin: 5px 0;
+            backdrop-filter: blur(10px);
+        }
+
+        textarea {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            color: white;
+            padding: 10px;
+            width: 100%;
+            backdrop-filter: blur(10px);
+        }
+
+        /* Анимация трещин */
+        @keyframes crack {
+            0% { clip-path: inset(0 0 0 0); }
+            50% { clip-path: inset(10% 0 80% 0); }
+            100% { clip-path: inset(0 0 0 0); }
+        }
+
+        .cracking {
+            animation: crack 0.5s ease;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Экраны приложения -->
+<div id="mainScreen" class="screen active">
+    <div class="glass-card">
+        <h1>🏴 Гиена 🏴</h1>
+        <p>«Ржать до посинения, не отхватив по ебалу»</p>
+        <button class="btn btn-big" id="newGameBtn">Замутить квест</button>
+    </div>
+    <div class="glass-card" id="historyPreview"></div>
+</div>
+
+<div id="setupScreen" class="screen">
+    <!-- Форма настроек -->
+</div>
+
+<div id="lobbyScreen" class="screen">
+    <!-- Лобби -->
+</div>
+
+<div id="questScreen" class="screen">
+    <!-- Карточка задания -->
+</div>
+
+<!-- ====== Скрипт логики ====== -->
+<script src="https://telegram.org/js/telegram-web-app.js?1"></script>
+<script>
+    // Инициализация Telegram Web App
+    let tg = window.Telegram.WebApp;
+    tg.expand(); // Раскрываем на весь экран
+    tg.MainButton.hide();
+
+    // База шаблонов заданий (упрощённая, храним в коде)
+    const questTemplates = {
+        easy: [
+            "Скажи [target], что его стрижка выглядит как [metaphor]. Адаптируй.",
+            "Подойди к [target] и прошепчи на ухо: «Твой [item] — это крик о помощи». Не ржать.",
+        ],
+        medium: [
+            "Глядя на [target], громко задумайся, сколько он выпил, чтобы так выглядеть. Без слова «пьяный».",
+            "Покажи [target] свой [item] и скажи: «Это наша общая тайна». Жди реакции.",
+        ],
+        hard: [
+            "Подойди к [target] и спроси, не его ли мама звонила твоему бате. Без оскорблений.",
+            "Сделай вид, что [target] — это [location_noun]. Используй пантомиму.",
+        ]
+    };
+
+    let gameState = {
+        mode: 'solo', // solo или party
+        players: [],
+        location: 'улица',
+        items: ['телефон'],
+        mood: 'easy',
+        consequence: 1,
+        currentTarget: null
+    };
+
+    // Навигация между экранами
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    // ========== ГЛАВНЫЙ ЭКРАН ==========
+    document.getElementById('newGameBtn').addEventListener('click', () => {
+        showScreen('setupScreen');
+        renderSetup();
+    });
+
+    // ========== ЭКРАН НАСТРОЕК ==========
+    function renderSetup() {
+        let html = `
+            <div class="glass-card">
+                <h2>⚙️ Настройка квеста</h2>
+                <label>С кем играем?</label>
+                <select id="modeSelect">
+                    <option value="solo">Соло (1)</option>
+                    <option value="party">Компания (2+)</option>
+                </select>
+                <div id="playerInputs">
+                    <label>Имена игроков (через запятую, если компания)</label>
+                    <input type="text" id="playerNames" placeholder="Волк, Клоун, Череп">
+                </div>
+                <label>Локация</label>
+                <select id="locationSelect">
+                    <option>Улица/Парк</option>
+                    <option>Учёба/Пара</option>
+                    <option>Хата/Вписка</option>
+                    <option>Общ. транспорт</option>
+                    <option>Работа</option>
+                </select>
+                <label>Атмосфера</label>
+                <select id="moodSelect">
+                    <option value="easy">Лёгкий трэш</option>
+                    <option value="medium">Чернуха</option>
+                    <option value="hard">Полный отрыв</option>
+                </select>
+                <button class="btn btn-big" id="startLobbyBtn">В лобби</button>
+            </div>
+        `;
+        document.getElementById('setupScreen').innerHTML = html;
+        // Логика изменения в зависимости от режима (компания/соло) может быть добавлена
+    }
+
+    document.addEventListener('click', function(e) {
+        if (e.target.id === 'startLobbyBtn') {
+            gameState.mode = document.getElementById('modeSelect').value;
+            gameState.location = document.getElementById('locationSelect').value;
+            gameState.mood = document.getElementById('moodSelect').value;
+            let namesStr = document.getElementById('playerNames').value;
+            gameState.players = namesStr ? namesStr.split(',').map(s => s.trim()) : ['Ты'];
+            showScreen('lobbyScreen');
+            renderLobby();
+        }
+    });
+
+    // ========== ЛОББИ ==========
+    function renderLobby() {
+        let playersHtml = gameState.players.map(p => `<span class="player-tag">${p}</span>`).join(' ');
+        let html = `
+            <div class="glass-card">
+                <h2>👥 Лобби</h2>
+                <p>${playersHtml}</p>
+                <p>📍 ${gameState.location} | 🎚️ ${gameState.mood}</p>
+                <button class="btn btn-big" id="soloQuestBtn">Соло-наказание</button>
+                <button class="btn btn-big btn-secondary" id="partyQuestBtn">Кинуть клич</button>
+                <button class="btn" id="backToSetupBtn">Редактировать</button>
+            </div>
+        `;
+        document.getElementById('lobbyScreen').innerHTML = html;
+    }
+
+    document.addEventListener('click', function(e) {
+        if (e.target.id === 'soloQuestBtn') {
+            gameState.mode = 'solo';
+            generateQuest();
+        } else if (e.target.id === 'partyQuestBtn') {
+            if (gameState.players.length < 2) {
+                alert('Нужно минимум 2 игрока!');
+                return;
+            }
+            gameState.mode = 'party';
+            // Выбираем случайную цель, исключая первого (можно сделать настройку)
+            gameState.currentTarget = gameState.players[Math.floor(Math.random() * (gameState.players.length - 1)) + 1];
+            generateQuest();
+        } else if (e.target.id === 'backToSetupBtn') {
+            showScreen('setupScreen');
+            renderSetup();
+        }
+    });
+
+    // ========== ГЕНЕРАЦИЯ И КАРТОЧКА ЗАДАНИЯ ==========
+    function generateQuest() {
+        let templates = questTemplates[gameState.mood] || questTemplates.easy;
+        let template = templates[Math.floor(Math.random() * templates.length)];
+        let target = gameState.mode === 'party' ? gameState.currentTarget : 'случайный чел';
+        let item = gameState.items[0] || 'телефон';
+        let metaphor = 'разбитый унитаз'; // можно расширить
+        let locNoun = gameState.location === 'Улица/Парк' ? 'дерево' : 'парта';
+
+        let questText = template
+            .replace('[target]', target)
+            .replace('[item]', item)
+            .replace('[metaphor]', metaphor)
+            .replace('[location_noun]', locNoun);
+
+        let html = `
+            <div class="glass-card cracking" id="questCard">
+                <h2>🎯 Цель: ${target}</h2>
+                <p style="font-size: 22px; line-height: 1.4;">«${questText}»</p>
+                <p style="opacity: 0.7;">Риск: 💀💀💀 (могут послать нахуй)</p>
+                <button class="btn btn-big" id="doneBtn">Зафиксировать результат</button>
+                <button class="btn btn-secondary" id="skipBtn">Слабо? Другое</button>
+                <button class="btn" id="excuseBtn">Отмазка</button>
+            </div>
+        `;
+        document.getElementById('questScreen').innerHTML = html;
+        showScreen('questScreen');
+
+        // Вибрация (если доступна)
+        if (tg.HapticFeedback) {
+            tg.HapticFeedback.impact('medium');
+        }
+    }
+
+    document.addEventListener('click', function(e) {
+        if (e.target.id === 'doneBtn') {
+            // Эмулируем успех
+            if (tg.HapticFeedback) tg.HapticFeedback.notification('success');
+            alert('Гиены одобряют! Квест пройден.');
+            saveToHistory();
+            showScreen('lobbyScreen');
+            renderLobby();
+        } else if (e.target.id === 'skipBtn') {
+            generateQuest(); // новое задание
+        } else if (e.target.id === 'excuseBtn') {
+            alert('Отмазка: «Я на спор с голосами в голове»');
+        }
+    });
+
+    function saveToHistory() {
+        // Просто показываем в превью на главном экране
+        let history = JSON.parse(localStorage.getItem('giena_history') || '[]');
+        history.push({ date: new Date().toLocaleString(), quest: 'Выполнено!' });
+        localStorage.setItem('giena_history', JSON.stringify(history));
+        updateHistoryPreview();
+    }
+
+    function updateHistoryPreview() {
+        let history = JSON.parse(localStorage.getItem('giena_history') || '[]');
+        let preview = document.getElementById('historyPreview');
+        if (history.length) {
+            preview.innerHTML = '<h3>📜 Архив деградации</h3>' + history.slice(-3).map(h => `<p>${h.date}: ${h.quest}</p>`).join('');
+        }
+    }
+
+    updateHistoryPreview();
+    showScreen('mainScreen');
+</script>
+</body>
+</html>
